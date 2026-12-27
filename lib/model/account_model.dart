@@ -21,3 +21,6 @@ const List<AccountModel> defaultAccounts = [
   ),
   AccountModel(id: 2, username: 'dhimaz', password: 'user123', role: 'Pegawai'),
 ];
+
+// List of all accounts
+final List<AccountModel> accounts = List.of(defaultAccounts);
