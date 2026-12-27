@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "978389997446",
+    "project_id": "gudangpintar-9cbe4",
+    "storage_bucket": "gudangpintar-9cbe4.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:978389997446:android:e39efa20e03e814905be07",
+        "android_client_info": {
+          "package_name": "com.example.gudang_pintar"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBc_G6hhi-yiILYWBT3CYy6R4zzE1uysmM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
