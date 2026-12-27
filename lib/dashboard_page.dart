@@ -1,8 +1,9 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
 import 'model/barang_model.dart';
+import 'services/firestore_service.dart';
 import 'login_page.dart';
-import 'kelola_akun_page.dart';
 
 class DashboardPage extends StatefulWidget {
   final String username;
@@ -17,97 +18,14 @@ class DashboardPage extends StatefulWidget {
 class _DashboardPageState extends State<DashboardPage> {
   static const Color _primaryGreen = Color(0xFF0E8354);
 
-  int _selectedNavIndex = 0;
   final TextEditingController _searchController = TextEditingController();
+  final FirestoreService _firestoreService = FirestoreService();
+  int _selectedNavIndex = 0;
   String _searchQuery = '';
   String _selectedKategori = 'Semua Kategori';
   String _selectedStatus = 'Semua Status';
 
   bool get _isAdmin => widget.role == 'Admin';
-
-  final List<BarangModel> _allBarang = const [
-    BarangModel(
-      barangid: 1,
-      name: 'Mie',
-      quantity: 12,
-      price: 3000,
-      notificationThreshold: 10,
-      alertState: 'Aman',
-      categoryid: 2,
-      isActive: 1,
-      image: 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcS2Bh68kkObJoTTwAOqdlOdEgUHnzh4jK4kHODsu5_kuQ&s=10',
-    ),
-    BarangModel(
-      barangid: 2,
-      name: 'Kecap',
-      quantity: 24,
-      price: 8000,
-      notificationThreshold: 10,
-      alertState: 'Aman',
-      categoryid: 2,
-      isActive: 1,
-    ),
-    BarangModel(
-      barangid: 3,
-      name: 'Beras Sania 5kg',
-      quantity: 15,
-      price: 68000,
-      notificationThreshold: 5,
-      alertState: 'Aman',
-      categoryid: 2,
-      isActive: 1,
-    ),
-    BarangModel(
-      barangid: 4,
-      name: 'Gula Pasir Gulaku 1kg',
-      quantity: 10,
-      price: 16000,
-      notificationThreshold: 5,
-      alertState: 'Aman',
-      categoryid: 2,
-      isActive: 1,
-    ),
-    BarangModel(
-      barangid: 5,
-      name: 'Minyak Goreng Bimoli 2L',
-      quantity: 0,
-      price: 36000,
-      notificationThreshold: 5,
-      alertState: 'Stok Habis',
-      categoryid: 2,
-      isActive: 1,
-    ),
-    BarangModel(
-      barangid: 6,
-      name: 'Taro Net Seaweed',
-      quantity: 0,
-      price: 5000,
-      notificationThreshold: 10,
-      alertState: 'Stok Habis',
-      categoryid: 2,
-      isActive: 1,
-    ),
-    BarangModel(
-      barangid: 7,
-      name: 'Pulpen Standard',
-      quantity: 30,
-      price: 3500,
-      notificationThreshold: 10,
-      alertState: 'Aman',
-      categoryid: 1,
-      isActive: 1,
-    ),
-    BarangModel(
-      barangid: 8,
-      name: 'Buku Tulis Sidu',
-      quantity: 18,
-      price: 5500,
-      notificationThreshold: 10,
-      alertState: 'Aman',
-      categoryid: 1,
-      isActive: 1,
-    ),
-  ];
 
   @override
   void dispose() {
@@ -127,12 +45,8 @@ class _DashboardPageState extends State<DashboardPage> {
     return 'Rp$buffer';
   }
 
-  List<BarangModel> get _activeBarang {
-    return _allBarang.where((item) => item.isActive == 1).toList();
-  }
-
-  List<BarangModel> get _filteredBarang {
-    return _activeBarang.where((item) {
+  List<BarangModel> _filterBarang(List<BarangModel> activeBarang) {
+    return activeBarang.where((item) {
       final matchSearch = item.name.toLowerCase().contains(
         _searchQuery.toLowerCase(),
       );
@@ -161,14 +75,6 @@ class _DashboardPageState extends State<DashboardPage> {
 
   @override
   Widget build(BuildContext context) {
-    final activeBarang = _activeBarang;
-    final makananCount = activeBarang.where((b) => b.categoryid == 2).length;
-    final atkCount = activeBarang.where((b) => b.categoryid == 1).length;
-    final stokHabisList = activeBarang
-        .where((b) => b.quantity <= b.notificationThreshold)
-        .toList();
-    final filtered = _filteredBarang;
-
     final destinations = <NavigationDestination>[
       const NavigationDestination(
         icon: Icon(Icons.inventory_2_outlined),
@@ -222,7 +128,9 @@ class _DashboardPageState extends State<DashboardPage> {
             },
           ),
         ],
-        bottom: PreferredSize(
+        bottom: safeIndex == 3
+            ? null
+            : PreferredSize(
                 preferredSize: const Size.fromHeight(60),
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
@@ -261,21 +169,11 @@ class _DashboardPageState extends State<DashboardPage> {
                 ),
               ),
       ),
-      body: _buildBody(
-        safeIndex,
-        makananCount,
-        atkCount,
-        stokHabisList,
-        filtered,
-      ),
+      body: _buildBody(safeIndex),
       bottomNavigationBar: NavigationBar(
         selectedIndex: safeIndex,
         onDestinationSelected: (index) {
-          setState(() {
-            _selectedNavIndex = index;
-            _searchController.clear();
-            _searchQuery = '';
-          });
+          setState(() => _selectedNavIndex = index);
         },
         backgroundColor: Colors.white,
         indicatorColor: _primaryGreen.withOpacity(0.15),
@@ -284,216 +182,271 @@ class _DashboardPageState extends State<DashboardPage> {
     );
   }
 
-  Widget _buildBody(
-    int safeIndex,
-    int makananCount,
-    int atkCount,
-    List<BarangModel> stokHabisList,
-    List<BarangModel> filtered,
-  ) {
+  Widget _buildBody(int safeIndex) {
     switch (safeIndex) {
       case 0:
-        return SingleChildScrollView(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Daftar Barang',
-                style: TextStyle(
-                  fontSize: 24,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.black87,
+        return StreamBuilder<QuerySnapshot>(
+          stream: _firestoreService.getBarangStream(),
+          builder: (context, snapshot) {
+            if (snapshot.connectionState == ConnectionState.waiting) {
+              return const Center(
+                child: CircularProgressIndicator(color: _primaryGreen),
+              );
+            }
+
+            if (snapshot.hasError) {
+              return Center(
+                child: Text(
+                  'Gagal memuat data barang: ${snapshot.error}',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Colors.red),
                 ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                'Pantau jumlah dan status stok barang di gudang.',
-                style: TextStyle(fontSize: 13, color: Colors.grey.shade600),
-              ),
-              const SizedBox(height: 16),
-              _buildSummaryCard(
-                icon: Icons.coffee,
-                count: makananCount,
-                label: 'Makanan & Minuman',
-              ),
-              const SizedBox(height: 12),
-              _buildSummaryCard(
-                icon: Icons.attach_file,
-                count: atkCount,
-                label: 'Kebutuhan & ATK',
-              ),
-              const SizedBox(height: 16),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: Colors.grey.shade200),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Peringatan Stok',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                      ),
+              );
+            }
+
+            final docs = snapshot.data?.docs ?? [];
+            final activeBarang = docs.map((doc) {
+              return BarangModel.fromFirestore(
+                doc.data() as Map<String, dynamic>,
+                doc.id,
+              );
+            }).toList();
+
+            final makananCount = activeBarang
+                .where((b) => b.categoryid == 2)
+                .length;
+            final atkCount = activeBarang
+                .where((b) => b.categoryid == 1)
+                .length;
+            final stokHabisList = activeBarang
+                .where((b) => b.quantity <= b.notificationThreshold)
+                .toList();
+            final filtered = _filterBarang(activeBarang);
+
+            return SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Daftar Barang',
+                    style: TextStyle(
+                      fontSize: 24,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.black87,
                     ),
-                    const SizedBox(height: 12),
-                    if (stokHabisList.isEmpty)
-                      Text(
-                        'Semua stok barang aman.',
-                        style: TextStyle(color: Colors.grey.shade600),
-                      )
-                    else
-                      ...stokHabisList.map(
-                        (item) => Column(
-                          children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Pantau jumlah dan status stok barang di gudang.',
+                    style: TextStyle(fontSize: 13, color: Colors.grey.shade600),
+                  ),
+                  const SizedBox(height: 16),
+                  _buildSummaryCard(
+                    icon: Icons.coffee,
+                    count: makananCount,
+                    label: 'Makanan & Minuman',
+                  ),
+                  const SizedBox(height: 12),
+                  _buildSummaryCard(
+                    icon: Icons.attach_file,
+                    count: atkCount,
+                    label: 'Kebutuhan & ATK',
+                  ),
+                  const SizedBox(height: 16),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: Colors.grey.shade200),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Peringatan Stok',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        if (stokHabisList.isEmpty)
+                          Text(
+                            'Semua stok barang aman.',
+                            style: TextStyle(color: Colors.grey.shade600),
+                          )
+                        else
+                          ...stokHabisList.map(
+                            (item) => Column(
                               children: [
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        item.name,
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 14,
-                                        ),
+                                Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            item.name,
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.bold,
+                                              fontSize: 14,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            item.alertState,
+                                            style: TextStyle(
+                                              color:
+                                                  item.alertState ==
+                                                      'Stok Habis'
+                                                  ? Colors.red
+                                                  : Colors.orange,
+                                              fontWeight: FontWeight.w600,
+                                              fontSize: 12,
+                                            ),
+                                          ),
+                                        ],
                                       ),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        item.alertState,
-                                        style: TextStyle(
-                                          color: item.alertState == 'Stok Habis'
-                                              ? Colors.red
-                                              : Colors.orange,
-                                          fontWeight: FontWeight.w600,
-                                          fontSize: 12,
-                                        ),
+                                    ),
+                                    Text(
+                                      'Sisa : ${item.quantity}',
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 13,
                                       ),
-                                    ],
-                                  ),
+                                    ),
+                                  ],
                                 ),
-                                Text(
-                                  'Sisa : ${item.quantity}',
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 13,
+                                if (item != stokHabisList.last)
+                                  Divider(
+                                    height: 20,
+                                    color: Colors.grey.shade200,
                                   ),
-                                ),
                               ],
                             ),
-                            if (item != stokHabisList.last)
-                              Divider(height: 20, color: Colors.grey.shade200),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: Colors.grey.shade200),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Kategori Barang',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w600,
+                            fontSize: 13,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        DropdownButtonFormField<String>(
+                          value: _selectedKategori,
+                          decoration: _dropdownDecoration(),
+                          items: const [
+                            DropdownMenuItem(
+                              value: 'Semua Kategori',
+                              child: Text('Semua Kategori'),
+                            ),
+                            DropdownMenuItem(
+                              value: 'Makanan & Minuman',
+                              child: Text('Makanan & Minuman'),
+                            ),
+                            DropdownMenuItem(
+                              value: 'Kebutuhan & ATK',
+                              child: Text('Kebutuhan & ATK'),
+                            ),
                           ],
+                          onChanged: (val) {
+                            if (val != null) {
+                              setState(() => _selectedKategori = val);
+                            }
+                          },
                         ),
-                      ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 16),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: Colors.grey.shade200),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Kategori Barang',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 13,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    DropdownButtonFormField<String>(
-                      value: _selectedKategori,
-                      decoration: _dropdownDecoration(),
-                      items: const [
-                        DropdownMenuItem(
-                          value: 'Semua Kategori',
-                          child: Text('Semua Kategori'),
+                        const SizedBox(height: 14),
+                        const Text(
+                          'Status Stok',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w600,
+                            fontSize: 13,
+                          ),
                         ),
-                        DropdownMenuItem(
-                          value: 'Makanan & Minuman',
-                          child: Text('Makanan & Minuman'),
-                        ),
-                        DropdownMenuItem(
-                          value: 'Kebutuhan & ATK',
-                          child: Text('Kebutuhan & ATK'),
-                        ),
-                      ],
-                      onChanged: (val) {
-                        if (val != null) {
-                          setState(() => _selectedKategori = val);
-                        }
-                      },
-                    ),
-                    const SizedBox(height: 14),
-                    const Text(
-                      'Status Stok',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 13,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    DropdownButtonFormField<String>(
-                      value: _selectedStatus,
-                      decoration: _dropdownDecoration(),
-                      items: const [
-                        DropdownMenuItem(
-                          value: 'Semua Status',
-                          child: Text('Semua Status'),
-                        ),
-                        DropdownMenuItem(value: 'Aman', child: Text('Aman')),
-                        DropdownMenuItem(
-                          value: 'Menipis',
-                          child: Text('Menipis'),
-                        ),
-                        DropdownMenuItem(
-                          value: 'Stok Habis',
-                          child: Text('Stok Habis'),
+                        const SizedBox(height: 8),
+                        DropdownButtonFormField<String>(
+                          value: _selectedStatus,
+                          decoration: _dropdownDecoration(),
+                          items: const [
+                            DropdownMenuItem(
+                              value: 'Semua Status',
+                              child: Text('Semua Status'),
+                            ),
+                            DropdownMenuItem(
+                              value: 'Aman',
+                              child: Text('Aman'),
+                            ),
+                            DropdownMenuItem(
+                              value: 'Menipis',
+                              child: Text('Menipis'),
+                            ),
+                            DropdownMenuItem(
+                              value: 'Stok Habis',
+                              child: Text('Stok Habis'),
+                            ),
+                          ],
+                          onChanged: (val) {
+                            if (val != null) {
+                              setState(() => _selectedStatus = val);
+                            }
+                          },
                         ),
                       ],
-                      onChanged: (val) {
-                        if (val != null) {
-                          setState(() => _selectedStatus = val);
-                        }
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  if (filtered.isEmpty)
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(24),
+                      alignment: Alignment.center,
+                      child: Text(
+                        'Barang tidak ditemukan.',
+                        style: TextStyle(color: Colors.grey.shade600),
+                      ),
+                    )
+                  else
+                    GridView.builder(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      itemCount: filtered.length,
+                      gridDelegate:
+                          const SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: 2,
+                            crossAxisSpacing: 12,
+                            mainAxisSpacing: 12,
+                            childAspectRatio: 0.68,
+                          ),
+                      itemBuilder: (context, index) {
+                        return _buildBarangCard(filtered[index]);
                       },
                     ),
-                  ],
-                ),
+                ],
               ),
-              const SizedBox(height: 16),
-              GridView.builder(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                itemCount: filtered.length,
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 2,
-                  crossAxisSpacing: 12,
-                  mainAxisSpacing: 12,
-                  childAspectRatio: 0.68,
-                ),
-                itemBuilder: (context, index) {
-                  return _buildBarangCard(filtered[index]);
-                },
-              ),
-            ],
-          ),
+            );
+          },
         );
       case 1:
         return _buildPlaceholderPage(
@@ -516,9 +469,10 @@ class _DashboardPageState extends State<DashboardPage> {
             subtitle: 'Halaman akun hanya dapat diakses oleh Admin.',
           );
         }
-        return KelolaAkunPage(
-          currentUsername: widget.username,
-          searchQuery: _searchQuery,
+        return _buildPlaceholderPage(
+          icon: Icons.person_outline,
+          title: 'Halo, ${widget.username}',
+          subtitle: 'Role: ${widget.role} - Halaman kelola akun.',
         );
     }
   }
