@@ -26,4 +26,13 @@ class FirestoreService {
   Stream<QuerySnapshot> getBarangStream() {
     return barangRef.where('isActive', isEqualTo: 1).snapshots();
   }
+
+  Stream<QuerySnapshot> getUsersStream() => usersRef.snapshots();
+
+  Future<void> addUser(Map<String, dynamic> data) => usersRef.add(data);
+
+  Future<void> updateUser(String docId, Map<String, dynamic> data) =>
+      usersRef.doc(docId).update(data);
+
+  Future<void> deleteUser(String docId) => usersRef.doc(docId).delete();
 }

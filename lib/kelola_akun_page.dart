@@ -1,6 +1,8 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
 import 'model/account_model.dart';
+import 'services/firestore_service.dart';
 
 const Color _primaryGreen = Color(0xFF0E8354);
 
@@ -19,6 +21,19 @@ class KelolaAkunPage extends StatefulWidget {
 }
 
 class _KelolaAkunPageState extends State<KelolaAkunPage> {
+  final FirestoreService _service = FirestoreService();
+  late final Stream<QuerySnapshot> _usersStream = _service.getUsersStream();
+  List<AccountModel> _accounts = [];
+
+  Future<void> _run(Future<void> Function() action, String success) async {
+    try {
+      await action();
+      if (mounted) _showMessage(success);
+    } catch (e) {
+      if (mounted) _showMessage('Gagal menyimpan: $e');
+    }
+  }
+
   void _showMessage(String text) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(text), backgroundColor: _primaryGreen),
@@ -30,20 +45,18 @@ class _KelolaAkunPageState extends State<KelolaAkunPage> {
       context: context,
       builder: (context) => _AkunFormDialog(
         account: account,
+        accounts: _accounts,
         isSelf: account?.username == widget.currentUsername,
       ),
     );
     if (result == null || !mounted) return;
 
-    setState(() {
-      final index = accounts.indexWhere((a) => a.id == result.id);
-      if (index == -1) {
-        accounts.add(result);
-      } else {
-        accounts[index] = result;
-      }
-    });
-    _showMessage(account == null ? 'Akun ditambahkan.' : 'Akun diperbarui.');
+    await _run(
+      () => account == null
+          ? _service.addUser(result.toMap())
+          : _service.updateUser(account.docId, result.toMap()),
+      account == null ? 'Akun ditambahkan.' : 'Akun diperbarui.',
+    );
   }
 
   Future<void> _confirmDelete(AccountModel account) async {
@@ -68,14 +81,38 @@ class _KelolaAkunPageState extends State<KelolaAkunPage> {
     );
     if (confirmed != true || !mounted) return;
 
-    setState(() => accounts.removeWhere((a) => a.id == account.id));
-    _showMessage('Akun dihapus.');
+    await _run(() => _service.deleteUser(account.docId), 'Akun dihapus.');
   }
 
   @override
   Widget build(BuildContext context) {
+    return StreamBuilder<QuerySnapshot>(
+      stream: _usersStream,
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return Center(child: Text('Gagal memuat akun: ${snapshot.error}'));
+        }
+        if (!snapshot.hasData) {
+          return const Center(
+            child: CircularProgressIndicator(color: _primaryGreen),
+          );
+        }
+        _accounts = snapshot.data!.docs
+            .map(
+              (doc) => AccountModel.fromFirestore(
+                doc.data() as Map<String, dynamic>,
+                doc.id,
+              ),
+            )
+            .toList();
+        return _buildContent();
+      },
+    );
+  }
+
+  Widget _buildContent() {
     final query = widget.searchQuery.toLowerCase();
-    final filtered = accounts
+    final filtered = _accounts
         .where((a) => a.username.toLowerCase().contains(query))
         .toList();
 
@@ -156,7 +193,7 @@ class _KelolaAkunPageState extends State<KelolaAkunPage> {
           ),
           const SizedBox(height: 12),
           Text(
-            '${accounts.where((a) => a.role == role).length}',
+            '${_accounts.where((a) => a.role == role).length}',
             style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 4),
@@ -240,9 +277,14 @@ class _KelolaAkunPageState extends State<KelolaAkunPage> {
 
 class _AkunFormDialog extends StatefulWidget {
   final AccountModel? account;
+  final List<AccountModel> accounts;
   final bool isSelf;
 
-  const _AkunFormDialog({this.account, required this.isSelf});
+  const _AkunFormDialog({
+    this.account,
+    required this.accounts,
+    required this.isSelf,
+  });
 
   @override
   State<_AkunFormDialog> createState() => _AkunFormDialogState();
@@ -267,16 +309,12 @@ class _AkunFormDialogState extends State<_AkunFormDialog> {
   void _save() {
     if (!_formKey.currentState!.validate()) return;
 
-    var nextId = 1;
-    for (final a in accounts) {
-      if (a.id >= nextId) nextId = a.id + 1;
-    }
     final password = _passwordController.text;
 
     Navigator.pop(
       context,
       AccountModel(
-        id: widget.account?.id ?? nextId,
+        docId: widget.account?.docId ?? '',
         username: _usernameController.text.trim(),
         password: password.isEmpty ? widget.account!.password : password,
         role: _role,
@@ -304,8 +342,10 @@ class _AkunFormDialogState extends State<_AkunFormDialog> {
                   validator: (value) {
                     final name = value?.trim() ?? '';
                     if (name.isEmpty) return 'Nama pengguna wajib diisi';
-                    final taken = accounts.any(
-                      (a) => a.username == name && a.id != widget.account?.id,
+                    final taken = widget.accounts.any(
+                      (a) =>
+                          a.username == name &&
+                          a.docId != widget.account?.docId,
                     );
                     return taken ? 'Nama pengguna sudah dipakai' : null;
                   },
