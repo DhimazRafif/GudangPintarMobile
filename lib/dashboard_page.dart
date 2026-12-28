@@ -72,7 +72,7 @@ class _DashboardPageState extends State<DashboardPage> {
       case 1:
         return 'cari pemasok...';
       case 2:
-        return 'cari barang atau supplier...';
+        return 'cari barang atau kategori...';
       case 3:
         return 'cari barang...';
       case 4:
@@ -397,6 +397,10 @@ class _DashboardPageState extends State<DashboardPage> {
                             DropdownMenuItem(
                               value: 'Kebutuhan & ATK',
                               child: Text('Kebutuhan & ATK'),
+                            ),
+                            DropdownMenuItem(
+                              value: 'Lainnya',
+                              child: Text('Lainnya'),
                             ),
                           ],
                           onChanged: (val) {

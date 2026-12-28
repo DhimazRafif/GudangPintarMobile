@@ -55,39 +55,73 @@ class FirestoreService {
     required String username,
     String? supplier,
   }) async {
-    if (itemQuantities.isEmpty) return;
+    if (itemQuantities.isEmpty) {
+      throw Exception('Pilih minimal satu barang.');
+    }
 
-    await FirebaseFirestore.instance.runTransaction((transaction) async {
+    if (username.trim().isEmpty) {
+      throw Exception('Username tidak tersedia.');
+    }
+
+    final db = FirebaseFirestore.instance;
+    final riwayatRef = db.collection('riwayat').doc();
+
+    await db.runTransaction((transaction) async {
       final snapshots = <String, DocumentSnapshot>{};
 
+      final List<Map<String, dynamic>> riwayatItems = [];
+
+      // Mengambil seluruh data barang
       for (final docId in itemQuantities.keys) {
         final docRef = barangRef.doc(docId);
+
         final snap = await transaction.get(docRef);
+
         if (!snap.exists) {
           throw Exception('Data barang tidak ditemukan.');
         }
+
         snapshots[docId] = snap;
       }
 
+      // Memproses perubahan stok
       for (final entry in itemQuantities.entries) {
         final docId = entry.key;
         final delta = entry.value;
-        if (delta <= 0) continue;
+
+        if (delta <= 0) {
+          throw Exception('Jumlah transaksi harus lebih dari 0.');
+        }
 
         final snap = snapshots[docId]!;
+
         final data = snap.data() as Map<String, dynamic>;
-        final currentQty = (data['quantity'] ?? 0) is num
+
+        if (data['isActive'] != 1) {
+          throw Exception('Barang sudah tidak aktif.');
+        }
+
+        final currentQty = data['quantity'] is num
             ? (data['quantity'] as num).toInt()
             : int.tryParse(data['quantity'].toString()) ?? 0;
-        final threshold = (data['notification_threshold'] ?? 0) is num
+
+        final threshold = data['notification_threshold'] is num
             ? (data['notification_threshold'] as num).toInt()
-            : int.tryParse(data['notification_threshold'].toString()) ?? 0;
+            : int.tryParse(
+          data['notification_threshold'].toString(),
+        ) ??
+            0;
+
         final name = (data['name'] ?? 'Barang').toString();
 
-        final newQty = isStockIn ? currentQty + delta : currentQty - delta;
+        final newQty = isStockIn
+            ? currentQty + delta
+            : currentQty - delta;
+
         if (newQty < 0) {
           throw Exception(
-            'Stok "$name" tidak mencukupi (sisa $currentQty, diminta keluar $delta).',
+            'Stok "$name" tidak mencukupi '
+                '(sisa $currentQty, diminta keluar $delta).',
           );
         }
 
@@ -96,11 +130,35 @@ class FirestoreService {
           threshold,
         );
 
+        // Memperbarui stok dan status barang
         transaction.update(barangRef.doc(docId), {
           'quantity': newQty,
           'alert_state': newAlertState,
         });
+
+        // Menambahkan detail barang ke riwayat
+        riwayatItems.add({
+          'docId': docId,
+          'nama': name,
+          'sebelum': currentQty,
+          'sesudah': newQty,
+          'jumlah': delta,
+        });
       }
+
+      // Menyimpan satu riwayat untuk satu transaksi
+      transaction.set(riwayatRef, {
+        'jenis': isStockIn
+            ? 'Transaksi Masuk'
+            : 'Transaksi Keluar',
+        'username': username.trim(),
+        'waktu': FieldValue.serverTimestamp(),
+        'items': riwayatItems,
+        if (isStockIn &&
+            supplier != null &&
+            supplier.trim().isNotEmpty)
+          'supplier': supplier.trim(),
+      });
     });
   }
 }
