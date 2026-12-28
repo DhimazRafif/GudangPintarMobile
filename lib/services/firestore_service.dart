@@ -52,6 +52,8 @@ class FirestoreService {
   Future<void> processStockTransaction({
     required Map<String, int> itemQuantities,
     required bool isStockIn,
+    required String username,
+    String? supplier,
   }) async {
     if (itemQuantities.isEmpty) return;
 
