@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'model/barang_model.dart';
 import 'services/firestore_service.dart';
 import 'login_page.dart';
+import 'kelola_akun_page.dart';
 
 class DashboardPage extends StatefulWidget {
   final String username;
@@ -128,9 +129,7 @@ class _DashboardPageState extends State<DashboardPage> {
             },
           ),
         ],
-        bottom: safeIndex == 3
-            ? null
-            : PreferredSize(
+        bottom: PreferredSize(
                 preferredSize: const Size.fromHeight(60),
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
@@ -173,7 +172,11 @@ class _DashboardPageState extends State<DashboardPage> {
       bottomNavigationBar: NavigationBar(
         selectedIndex: safeIndex,
         onDestinationSelected: (index) {
-          setState(() => _selectedNavIndex = index);
+          setState(() {
+            _selectedNavIndex = index;
+            _searchController.clear();
+            _searchQuery = '';
+          });
         },
         backgroundColor: Colors.white,
         indicatorColor: _primaryGreen.withOpacity(0.15),
@@ -469,10 +472,9 @@ class _DashboardPageState extends State<DashboardPage> {
             subtitle: 'Halaman akun hanya dapat diakses oleh Admin.',
           );
         }
-        return _buildPlaceholderPage(
-          icon: Icons.person_outline,
-          title: 'Halo, ${widget.username}',
-          subtitle: 'Role: ${widget.role} - Halaman kelola akun.',
+        return KelolaAkunPage(
+          currentUsername: widget.username,
+          searchQuery: _searchQuery,
         );
     }
   }
