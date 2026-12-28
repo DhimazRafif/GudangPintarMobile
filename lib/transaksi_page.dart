@@ -9,8 +9,13 @@ const Color _primaryGreen = Color(0xFF0E8354);
 
 class TransaksiPage extends StatefulWidget {
   final String searchQuery;
+  final String username;
 
-  const TransaksiPage({super.key, required this.searchQuery});
+  const TransaksiPage({
+    super.key,
+    required this.searchQuery,
+    required this.username,
+  });
 
   @override
   State<TransaksiPage> createState() => _TransaksiPageState();
@@ -33,9 +38,9 @@ class _TransaksiPageState extends State<TransaksiPage> {
   }
 
   Future<void> _openTransactionSheet(
-    List<BarangModel> barangList, {
-    required bool isStockIn,
-  }) async {
+      List<BarangModel> barangList, {
+        required bool isStockIn,
+      }) async {
     if (barangList.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -49,6 +54,8 @@ class _TransaksiPageState extends State<TransaksiPage> {
     final updatedCount = await showModalBottomSheet<int>(
       context: context,
       isScrollControlled: true,
+      isDismissible: false,
+      enableDrag: false,
       useSafeArea: true,
       backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
@@ -59,6 +66,7 @@ class _TransaksiPageState extends State<TransaksiPage> {
         isStockIn: isStockIn,
         service: _service,
         formatRupiah: _formatRupiah,
+        username: widget.username,
       ),
     );
 
@@ -80,7 +88,7 @@ class _TransaksiPageState extends State<TransaksiPage> {
     return StreamBuilder<QuerySnapshot>(
       stream: _barangStream,
       builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
+        if (!snapshot.hasData && !snapshot.hasError) {
           return const Center(
             child: CircularProgressIndicator(color: _primaryGreen),
           );
@@ -99,26 +107,42 @@ class _TransaksiPageState extends State<TransaksiPage> {
           );
         }
 
-        final docs = snapshot.data?.docs ?? [];
-        final activeBarang =
-            docs
-                .map(
-                  (doc) => BarangModel.fromFirestore(
-                    doc.data() as Map<String, dynamic>,
-                    doc.id,
-                  ),
-                )
-                .toList()
-              ..sort(
-                (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
-              );
+        final activeBarang = <BarangModel>[];
+        try {
+          for (final doc in snapshot.requireData.docs) {
+            final raw = doc.data();
+            if (raw is! Map<String, dynamic>) {
+              throw const FormatException();
+            }
+            final data = Map<String, dynamic>.of(raw);
+            for (final key in [
+              'barangid',
+              'quantity',
+              'price',
+              'notification_threshold',
+              'isActive',
+            ]) {
+              final value = data[key];
+              if (value is String) data[key] = int.parse(value.trim());
+            }
+            activeBarang.add(BarangModel.fromFirestore(data, doc.id));
+          }
+        } catch (_) {
+          return const Center(
+            child: Text(
+              'Data barang tidak valid. Periksa nama, harga, dan stok di Firestore.',
+              textAlign: TextAlign.center,
+            ),
+          );
+        }
+        activeBarang.sort(
+              (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+        );
 
         final query = widget.searchQuery.trim().toLowerCase();
         final filtered = activeBarang.where((item) {
           if (query.isEmpty) return true;
-          final supplierText = (item.supplier ?? '').toLowerCase();
           return item.name.toLowerCase().contains(query) ||
-              supplierText.contains(query) ||
               item.kategoriNama.toLowerCase().contains(query);
         }).toList();
 
@@ -169,10 +193,13 @@ class _TransaksiPageState extends State<TransaksiPage> {
                       children: [
                         Expanded(
                           child: SizedBox(
-                            height: 46,
                             child: FilledButton.icon(
                               style: FilledButton.styleFrom(
                                 backgroundColor: _primaryGreen,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 12,
+                                ),
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(10),
                                 ),
@@ -181,7 +208,10 @@ class _TransaksiPageState extends State<TransaksiPage> {
                                 activeBarang,
                                 isStockIn: true,
                               ),
-                              icon: const Icon(Icons.add_box_outlined, size: 18),
+                              icon: const Icon(
+                                Icons.add_box_outlined,
+                                size: 18,
+                              ),
                               label: const Text(
                                 'Stok Masuk',
                                 style: TextStyle(
@@ -195,10 +225,13 @@ class _TransaksiPageState extends State<TransaksiPage> {
                         const SizedBox(width: 10),
                         Expanded(
                           child: SizedBox(
-                            height: 46,
                             child: OutlinedButton.icon(
                               style: OutlinedButton.styleFrom(
                                 foregroundColor: Colors.red,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 12,
+                                ),
                                 side: const BorderSide(color: Colors.red),
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(10),
@@ -288,10 +321,6 @@ class _TransaksiPageState extends State<TransaksiPage> {
         : isMenipis
         ? Colors.orange
         : _primaryGreen;
-    final supplierName = (item.supplier != null && item.supplier!.isNotEmpty)
-        ? item.supplier!
-        : '-';
-
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(14),
@@ -332,12 +361,13 @@ class _TransaksiPageState extends State<TransaksiPage> {
           ),
           const SizedBox(height: 6),
           Text(
-            'Supplier: $supplierName  •  ${item.kategoriNama}',
+            '${item.kategoriNama}',
             style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
           ),
           const SizedBox(height: 10),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            spacing: 16,
             children: [
               Text(
                 _formatRupiah(item.price),
@@ -376,12 +406,14 @@ class _TransaksiFormSheet extends StatefulWidget {
   final bool isStockIn;
   final FirestoreService service;
   final String Function(int) formatRupiah;
+  final String username;
 
   const _TransaksiFormSheet({
     required this.barangList,
     required this.isStockIn,
     required this.service,
     required this.formatRupiah,
+    required this.username,
   });
 
   @override
@@ -395,6 +427,7 @@ class _TransaksiFormSheetState extends State<_TransaksiFormSheet> {
   String _query = '';
   bool _isSaving = false;
   String? _errorMessage;
+  String _supplierTransaksi = '';
 
   Color get _accentColor => widget.isStockIn ? _primaryGreen : Colors.red;
 
@@ -424,7 +457,8 @@ class _TransaksiFormSheetState extends State<_TransaksiFormSheet> {
   }
 
   void _setQty(BarangModel item, int value) {
-    final id = item.docId!;
+    final id = item.docId;
+    if (id == null) return;
     int clamped = value < 0 ? 0 : value;
     if (!widget.isStockIn && clamped > item.quantity) {
       clamped = item.quantity;
@@ -441,7 +475,8 @@ class _TransaksiFormSheetState extends State<_TransaksiFormSheet> {
   }
 
   void _toggleSelected(BarangModel item, bool checked) {
-    final id = item.docId!;
+    final id = item.docId;
+    if (id == null) return;
     if (!widget.isStockIn && item.quantity <= 0) return;
 
     setState(() {
@@ -486,6 +521,11 @@ class _TransaksiFormSheetState extends State<_TransaksiFormSheet> {
 
   Future<void> _handleSave() async {
     if (_isSaving) return;
+    FocusScope.of(context).unfocus();
+    if (widget.username.trim().isEmpty) {
+      setState(() => _errorMessage = 'Username kosong. Silakan login kembali.');
+      return;
+    }
 
     final payload = <String, int>{};
     for (final item in widget.barangList) {
@@ -502,7 +542,7 @@ class _TransaksiFormSheetState extends State<_TransaksiFormSheet> {
 
     if (payload.isEmpty) {
       setState(
-        () => _errorMessage = 'Pilih minimal 1 barang dengan jumlah > 0.',
+            () => _errorMessage = 'Pilih minimal 1 barang dengan jumlah > 0.',
       );
       return;
     }
@@ -516,6 +556,10 @@ class _TransaksiFormSheetState extends State<_TransaksiFormSheet> {
       await widget.service.processStockTransaction(
         itemQuantities: payload,
         isStockIn: widget.isStockIn,
+        username: widget.username.trim(),
+        supplier: widget.isStockIn && _supplierTransaksi.isNotEmpty
+            ? _supplierTransaksi
+            : null,
       );
       if (!mounted) return;
       Navigator.pop(context, payload.length);
@@ -536,261 +580,176 @@ class _TransaksiFormSheetState extends State<_TransaksiFormSheet> {
     final filtered = widget.barangList.where((item) {
       if (_query.isEmpty) return true;
       final q = _query.toLowerCase();
-      final supplierText = (item.supplier ?? '').toLowerCase();
       return item.name.toLowerCase().contains(q) ||
-          supplierText.contains(q) ||
           item.kategoriNama.toLowerCase().contains(q);
     }).toList();
 
-    return Padding(
-      padding: EdgeInsets.only(bottom: bottomInset),
-      child: SizedBox(
-        height: sheetHeight,
-        child: Column(
-          children: [
-            const SizedBox(height: 8),
-            Container(
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                color: Colors.grey.shade300,
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
-              child: Row(
-                children: [
-                  Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: _accentColor.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Icon(
-                      widget.isStockIn
-                          ? Icons.add_box_outlined
-                          : Icons.indeterminate_check_box_outlined,
-                      color: _accentColor,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
+    return PopScope<int>(
+      canPop: !_isSaving,
+      child: Padding(
+        padding: EdgeInsets.only(bottom: bottomInset),
+        child: SafeArea(
+          top: false,
+          child: SizedBox(
+            height: sheetHeight,
+            child: Column(
+              children: [
+                Expanded(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.all(16),
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Text(
-                          widget.isStockIn
-                              ? 'Transaksi Stok Masuk'
-                              : 'Transaksi Stok Keluar',
-                          style: TextStyle(
-                            fontSize: 17,
-                            fontWeight: FontWeight.bold,
-                            color: _accentColor,
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                widget.isStockIn
+                                    ? 'Transaksi Stok Masuk'
+                                    : 'Transaksi Stok Keluar',
+                                style: TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.bold,
+                                  color: _accentColor,
+                                ),
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: 'Tutup',
+                              onPressed: _isSaving
+                                  ? null
+                                  : () => Navigator.pop(context),
+                              icon: const Icon(Icons.close),
+                            ),
+                          ],
+                        ),
+                        if (widget.isStockIn)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 8, bottom: 12),
+                            child: TextField(
+                              enabled: !_isSaving,
+                              maxLength: 100,
+                              decoration: const InputDecoration(
+                                labelText: 'Supplier (opsional)',
+                                counterText: '',
+                                prefixIcon: Icon(Icons.local_shipping_outlined),
+                                border: OutlineInputBorder(),
+                              ),
+                              onChanged: (value) =>
+                              _supplierTransaksi = value.trim(),
+                            ),
+                          ),
+                        TextField(
+                          controller: _searchController,
+                          enabled: !_isSaving,
+                          onChanged: (value) =>
+                              setState(() => _query = value.trim()),
+                          decoration: const InputDecoration(
+                            hintText: 'Cari barang atau kategori',
+                            prefixIcon: Icon(Icons.search),
+                            border: OutlineInputBorder(),
                           ),
                         ),
-                        Text(
-                          widget.isStockIn
-                              ? 'Pilih barang & masukkan jumlah stok masuk.'
-                              : 'Pilih barang & masukkan jumlah stok keluar.',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: Colors.grey.shade600,
+                        const SizedBox(height: 12),
+                        if (filtered.isEmpty)
+                          const Text('Barang tidak ditemukan.'),
+                        for (final item in filtered)
+                          Padding(
+                            key: ValueKey(item.docId),
+                            padding: const EdgeInsets.only(bottom: 10),
+                            child: _buildSelectableCard(item),
                           ),
-                        ),
                       ],
                     ),
                   ),
-                  IconButton(
-                    icon: const Icon(Icons.close),
-                    onPressed: _isSaving ? null : () => Navigator.pop(context),
-                  ),
-                ],
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
-              child: TextField(
-                controller: _searchController,
-                onChanged: (val) => setState(() => _query = val.trim()),
-                decoration: InputDecoration(
-                  hintText: 'Cari barang atau supplier...',
-                  hintStyle: TextStyle(
-                    color: Colors.grey.shade500,
-                    fontSize: 14,
-                  ),
-                  prefixIcon: Icon(
-                    Icons.search,
-                    color: Colors.grey.shade500,
-                    size: 20,
-                  ),
-                  filled: true,
-                  fillColor: const Color(0xFFF3F6F5),
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 10,
-                  ),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(10),
-                    borderSide: BorderSide(color: Colors.grey.shade300),
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(10),
-                    borderSide: BorderSide(color: Colors.grey.shade300),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(10),
-                    borderSide: BorderSide(color: _accentColor, width: 1.5),
-                  ),
                 ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text(
-                    'Pilih Barang & Ubah Kuantitas',
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: Colors.black87,
-                    ),
-                  ),
-                  Text(
-                    '$_selectedCount dipilih (${widget.isStockIn ? '+' : '-'}$_totalUnits unit)',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                      color: _selectedCount > 0
-                          ? _accentColor
-                          : Colors.grey.shade600,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Divider(height: 1, color: Colors.grey.shade200),
-            Expanded(
-              child: filtered.isEmpty
-                  ? Center(
-                      child: Text(
-                        'Barang tidak ditemukan.',
-                        style: TextStyle(color: Colors.grey.shade600),
-                      ),
-                    )
-                  : ListView.separated(
-                      padding: const EdgeInsets.all(16),
-                      itemCount: filtered.length,
-                      separatorBuilder: (_, _) => const SizedBox(height: 10),
-                      itemBuilder: (context, index) =>
-                          _buildSelectableCard(filtered[index]),
-                    ),
-            ),
-            if (_errorMessage != null)
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 8,
-                ),
-                color: Colors.red.withValues(alpha: 0.1),
-                child: Text(
-                  _errorMessage!,
-                  style: const TextStyle(
-                    color: Colors.red,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            Container(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                border: Border(top: BorderSide(color: Colors.grey.shade200)),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: SizedBox(
-                      height: 46,
-                      child: OutlinedButton(
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: Colors.grey.shade700,
-                          side: BorderSide(color: Colors.grey.shade300),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
+                const Divider(height: 1),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (_errorMessage != null)
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(maxHeight: 54),
+                          child: SingleChildScrollView(
+                            child: Text(
+                              _errorMessage!,
+                              style: const TextStyle(
+                                color: Colors.red,
+                                fontSize: 13,
+                              ),
+                            ),
                           ),
                         ),
-                        onPressed: _isSaving
-                            ? null
-                            : () => Navigator.pop(context),
-                        child: const Text('Batal'),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    flex: 2,
-                    child: SizedBox(
-                      height: 46,
-                      child: FilledButton(
-                        style: FilledButton.styleFrom(
-                          backgroundColor: _accentColor,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
-                          ),
+                      Text(
+                        '$_selectedCount barang dipilih (${widget.isStockIn ? '+' : '-'}$_totalUnits unit)',
+                        style: TextStyle(
+                          color: _accentColor,
+                          fontWeight: FontWeight.bold,
                         ),
-                        onPressed: _isSaving ? null : _handleSave,
-                        child: _isSaving
-                            ? const SizedBox(
-                                width: 20,
-                                height: 20,
+                      ),
+                      const SizedBox(height: 6),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton(
+                              onPressed: _isSaving
+                                  ? null
+                                  : () => Navigator.pop(context),
+                              child: const Text('Batal'),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            flex: 2,
+                            child: FilledButton(
+                              style: FilledButton.styleFrom(
+                                backgroundColor: _accentColor,
+                              ),
+                              onPressed: _isSaving ? null : _handleSave,
+                              child: _isSaving
+                                  ? const SizedBox.square(
+                                dimension: 18,
                                 child: CircularProgressIndicator(
-                                  strokeWidth: 2,
                                   color: Colors.white,
+                                  strokeWidth: 2,
                                 ),
                               )
-                            : const Text(
+                                  : const Text(
                                 'Simpan Transaksi',
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.bold,
-                                ),
+                                textAlign: TextAlign.center,
                               ),
+                            ),
+                          ),
+                        ],
                       ),
-                    ),
+                    ],
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
   }
 
   Widget _buildSelectableCard(BarangModel item) {
-    final id = item.docId!;
+    final id = item.docId;
+    if (id == null) return const SizedBox.shrink();
     final isChecked = _selected[id] ?? false;
     final isOutOfStock = !widget.isStockIn && item.quantity <= 0;
     final qty = _getQty(id);
     final itemError = _validateItem(item);
     final newQty = widget.isStockIn ? item.quantity + qty : item.quantity - qty;
-    final supplierName = (item.supplier != null && item.supplier!.isNotEmpty)
-        ? item.supplier!
-        : '-';
-
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: isOutOfStock
             ? Colors.grey.shade100
             : isChecked
-            ? _accentColor.withValues(alpha: 0.05)
+            ? _accentColor.withAlpha(13)
             : Colors.white,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
@@ -814,7 +773,7 @@ class _TransaksiFormSheetState extends State<_TransaksiFormSheet> {
                 child: Checkbox(
                   value: isChecked,
                   activeColor: _accentColor,
-                  onChanged: isOutOfStock
+                  onChanged: _isSaving || isOutOfStock
                       ? null
                       : (val) => _toggleSelected(item, val ?? false),
                 ),
@@ -836,14 +795,14 @@ class _TransaksiFormSheetState extends State<_TransaksiFormSheet> {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      'Supplier: $supplierName  •  ${widget.formatRupiah(item.price)}',
+                      '${widget.formatRupiah(item.price)}',
                       style: TextStyle(
                         fontSize: 12,
                         color: Colors.grey.shade600,
                       ),
                     ),
                     const SizedBox(height: 4),
-                    Row(
+                    Wrap(
                       children: [
                         Text(
                           'Stok saat ini: ${item.quantity}',
@@ -888,8 +847,10 @@ class _TransaksiFormSheetState extends State<_TransaksiFormSheet> {
           else ...[
             const SizedBox(height: 10),
             Padding(
-              padding: const EdgeInsets.only(left: 34),
-              child: Row(
+              padding: const EdgeInsets.symmetric(horizontal: 2),
+              child: Wrap(
+                alignment: WrapAlignment.end,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   Text(
                     'Jumlah:',
@@ -899,7 +860,7 @@ class _TransaksiFormSheetState extends State<_TransaksiFormSheet> {
                       color: Colors.grey.shade700,
                     ),
                   ),
-                  const Spacer(),
+                  const SizedBox(width: 8),
                   _stepperButton(
                     icon: Icons.remove,
                     onTap: qty > 0 ? () => _setQty(item, qty - 1) : null,
@@ -909,6 +870,7 @@ class _TransaksiFormSheetState extends State<_TransaksiFormSheet> {
                     width: 68,
                     height: 36,
                     child: TextField(
+                      enabled: !_isSaving,
                       controller: _qtyControllers[id],
                       keyboardType: TextInputType.number,
                       textAlign: TextAlign.center,
@@ -979,7 +941,7 @@ class _TransaksiFormSheetState extends State<_TransaksiFormSheet> {
 
   Widget _stepperButton({required IconData icon, VoidCallback? onTap}) {
     return InkWell(
-      onTap: onTap,
+      onTap: _isSaving ? null : onTap,
       borderRadius: BorderRadius.circular(8),
       child: Container(
         width: 34,

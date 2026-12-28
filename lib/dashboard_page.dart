@@ -8,6 +8,10 @@ import 'kelola_akun_page.dart';
 import 'supplier_page.dart';
 import 'transaksi_page.dart';
 
+import 'barang_page.dart';
+import 'riwayat_page.dart';
+import 'foto_barang.dart';
+
 class DashboardPage extends StatefulWidget {
   final String username;
   final String role;
@@ -70,6 +74,10 @@ class _DashboardPageState extends State<DashboardPage> {
       case 2:
         return 'cari barang atau supplier...';
       case 3:
+        return 'cari barang...';
+      case 4:
+        return 'cari riwayat barang...';
+      case 5:
         return 'cari akun...';
       default:
         return 'cari barang...';
@@ -93,6 +101,22 @@ class _DashboardPageState extends State<DashboardPage> {
         icon: Icon(Icons.swap_horiz_outlined),
         selectedIcon: Icon(Icons.swap_horiz, color: _primaryGreen),
         label: 'Transaksi',
+      ),
+      const NavigationDestination(
+        icon: Icon(Icons.inventory_2_outlined),
+        selectedIcon: Icon(
+          Icons.inventory_2,
+          color: _primaryGreen,
+        ),
+        label: 'Barang',
+      ),
+      const NavigationDestination(
+        icon: Icon(Icons.history_outlined),
+        selectedIcon: Icon(
+          Icons.history,
+          color: _primaryGreen,
+        ),
+        label: 'Riwayat',
       ),
       if (_isAdmin)
         const NavigationDestination(
@@ -169,6 +193,8 @@ class _DashboardPageState extends State<DashboardPage> {
       ),
       body: _buildBody(safeIndex),
       bottomNavigationBar: NavigationBar(
+        labelBehavior:
+          NavigationDestinationLabelBehavior.onlyShowSelected,
         selectedIndex: safeIndex,
         onDestinationSelected: (index) {
           setState(() {
@@ -451,10 +477,29 @@ class _DashboardPageState extends State<DashboardPage> {
           },
         );
       case 1:
-        return SupplierPage(isAdmin: _isAdmin, searchQuery: _searchQuery);
+        return SupplierPage(
+          isAdmin: _isAdmin,
+          searchQuery: _searchQuery,
+        );
+
       case 2:
-        return TransaksiPage(searchQuery: _searchQuery);
+        return TransaksiPage(
+          searchQuery: _searchQuery,
+          username: widget.username,
+        );
+
       case 3:
+        return BarangPage(
+          username: widget.username,
+          searchQuery: _searchQuery,
+        );
+
+      case 4:
+        return RiwayatPage(
+          searchQuery: _searchQuery,
+        );
+
+      case 5:
       default:
         if (!_isAdmin) {
           return _buildPlaceholderPage(
@@ -571,21 +616,7 @@ class _DashboardPageState extends State<DashboardPage> {
               child: Container(
                 width: double.infinity,
                 color: const Color(0xFFF3F6F5),
-                child: (item.image != null && item.image!.isNotEmpty)
-                    ? Image.network(
-                        item.image!,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) => const Icon(
-                          Icons.image_outlined,
-                          size: 48,
-                          color: Colors.black54,
-                        ),
-                      )
-                    : const Icon(
-                        Icons.image_outlined,
-                        size: 48,
-                        color: Colors.black54,
-                      ),
+                child: FotoBarang(image: item.image),
               ),
             ),
           ),
