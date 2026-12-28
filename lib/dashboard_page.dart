@@ -5,6 +5,8 @@ import 'model/barang_model.dart';
 import 'services/firestore_service.dart';
 import 'login_page.dart';
 import 'kelola_akun_page.dart';
+import 'supplier_page.dart';
+import 'transaksi_page.dart';
 
 class DashboardPage extends StatefulWidget {
   final String username;
@@ -64,9 +66,9 @@ class _DashboardPageState extends State<DashboardPage> {
   String get _searchHint {
     switch (_selectedNavIndex) {
       case 1:
-        return 'cari supplier...';
+        return 'cari pemasok...';
       case 2:
-        return 'cari transaksi...';
+        return 'cari barang atau supplier...';
       case 3:
         return 'cari akun...';
       default:
@@ -452,17 +454,12 @@ class _DashboardPageState extends State<DashboardPage> {
           },
         );
       case 1:
-        return _buildPlaceholderPage(
-          icon: Icons.local_shipping_outlined,
-          title: 'Halaman Supplier',
-          subtitle: 'Fitur kelola data supplier sedang dalam pengembangan.',
+        return SupplierPage(
+          isAdmin: _isAdmin,
+          searchQuery: _searchQuery,
         );
       case 2:
-        return _buildPlaceholderPage(
-          icon: Icons.swap_horiz_outlined,
-          title: 'Halaman Transaksi',
-          subtitle: 'Fitur riwayat transaksi sedang dalam pengembangan.',
-        );
+        return TransaksiPage(searchQuery: _searchQuery);
       case 3:
       default:
         if (!_isAdmin) {

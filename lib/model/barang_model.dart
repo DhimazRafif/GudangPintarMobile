@@ -9,6 +9,7 @@ class BarangModel {
   final int categoryid;
   final int isActive;
   final String? image;
+  final String? supplier;
 
   const BarangModel({
     this.docId,
@@ -21,9 +22,12 @@ class BarangModel {
     required this.categoryid,
     required this.isActive,
     this.image,
+    this.supplier,
   });
 
   factory BarangModel.fromFirestore(Map<String, dynamic> data, String docId) {
+    final rawSupplier =
+        data['supplier'] ?? data['supplier_name'] ?? data['supplierName'];
     return BarangModel(
       docId: docId,
       barangid: (data['barangid'] ?? 0).toInt(),
@@ -35,6 +39,7 @@ class BarangModel {
       categoryid: _toInt(data['categoryid'], defaultValue: 1),
       isActive: (data['isActive'] ?? 1).toInt(),
       image: data['image'],
+      supplier: rawSupplier?.toString(),
     );
   }
 
@@ -49,7 +54,14 @@ class BarangModel {
       'categoryid': categoryid,
       'isActive': isActive,
       'image': image,
+      if (supplier != null) 'supplier': supplier,
     };
+  }
+
+  static String calculateAlertState(int quantity, int notificationThreshold) {
+    if (quantity <= 0) return 'Stok Habis';
+    if (quantity <= notificationThreshold) return 'Menipis';
+    return 'Aman';
   }
 
   static _toInt(dynamic value, {int defaultValue = 0}) {

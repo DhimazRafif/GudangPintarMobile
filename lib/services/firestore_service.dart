@@ -1,5 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import '../model/barang_model.dart';
+
 class FirestoreService {
   final CollectionReference usersRef = FirebaseFirestore.instance.collection(
     'users',
@@ -7,6 +9,8 @@ class FirestoreService {
   final CollectionReference barangRef = FirebaseFirestore.instance.collection(
     'barang',
   );
+  final CollectionReference suppliersRef = FirebaseFirestore.instance
+      .collection('suppliers');
 
   Future<dynamic> loginUser(String username, String password) async {
     final query = await usersRef
@@ -35,4 +39,66 @@ class FirestoreService {
       usersRef.doc(docId).update(data);
 
   Future<void> deleteUser(String docId) => usersRef.doc(docId).delete();
+
+  Stream<QuerySnapshot> getSuppliersStream() => suppliersRef.snapshots();
+
+  Future<void> addSupplier(Map<String, dynamic> data) => suppliersRef.add(data);
+
+  Future<void> updateSupplier(String docId, Map<String, dynamic> data) =>
+      suppliersRef.doc(docId).update(data);
+
+  Future<void> deleteSupplier(String docId) => suppliersRef.doc(docId).delete();
+
+  Future<void> processStockTransaction({
+    required Map<String, int> itemQuantities,
+    required bool isStockIn,
+  }) async {
+    if (itemQuantities.isEmpty) return;
+
+    await FirebaseFirestore.instance.runTransaction((transaction) async {
+      final snapshots = <String, DocumentSnapshot>{};
+
+      for (final docId in itemQuantities.keys) {
+        final docRef = barangRef.doc(docId);
+        final snap = await transaction.get(docRef);
+        if (!snap.exists) {
+          throw Exception('Data barang tidak ditemukan.');
+        }
+        snapshots[docId] = snap;
+      }
+
+      for (final entry in itemQuantities.entries) {
+        final docId = entry.key;
+        final delta = entry.value;
+        if (delta <= 0) continue;
+
+        final snap = snapshots[docId]!;
+        final data = snap.data() as Map<String, dynamic>;
+        final currentQty = (data['quantity'] ?? 0) is num
+            ? (data['quantity'] as num).toInt()
+            : int.tryParse(data['quantity'].toString()) ?? 0;
+        final threshold = (data['notification_threshold'] ?? 0) is num
+            ? (data['notification_threshold'] as num).toInt()
+            : int.tryParse(data['notification_threshold'].toString()) ?? 0;
+        final name = (data['name'] ?? 'Barang').toString();
+
+        final newQty = isStockIn ? currentQty + delta : currentQty - delta;
+        if (newQty < 0) {
+          throw Exception(
+            'Stok "$name" tidak mencukupi (sisa $currentQty, diminta keluar $delta).',
+          );
+        }
+
+        final newAlertState = BarangModel.calculateAlertState(
+          newQty,
+          threshold,
+        );
+
+        transaction.update(barangRef.doc(docId), {
+          'quantity': newQty,
+          'alert_state': newAlertState,
+        });
+      }
+    });
+  }
 }
