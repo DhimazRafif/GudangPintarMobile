@@ -80,9 +80,9 @@ class _DashboardPageState extends State<DashboardPage> {
   Widget build(BuildContext context) {
     final destinations = <NavigationDestination>[
       const NavigationDestination(
-        icon: Icon(Icons.inventory_2_outlined),
-        selectedIcon: Icon(Icons.inventory_2, color: _primaryGreen),
-        label: 'Barang',
+        icon: Icon(Icons.home_outlined),
+        selectedIcon: Icon(Icons.home_filled, color: _primaryGreen),
+        label: 'Dashboard',
       ),
       const NavigationDestination(
         icon: Icon(Icons.local_shipping_outlined),
@@ -132,43 +132,40 @@ class _DashboardPageState extends State<DashboardPage> {
           ),
         ],
         bottom: PreferredSize(
-                preferredSize: const Size.fromHeight(60),
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                  child: TextField(
-                    controller: _searchController,
-                    onChanged: (value) => setState(() => _searchQuery = value),
-                    decoration: InputDecoration(
-                      hintText: _searchHint,
-                      hintStyle: TextStyle(
-                        color: Colors.grey.shade500,
-                        fontSize: 14,
-                      ),
-                      filled: true,
-                      fillColor: const Color(0xFFF3F6F5),
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 10,
-                      ),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(10),
-                        borderSide: BorderSide(color: Colors.grey.shade300),
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(10),
-                        borderSide: BorderSide(color: Colors.grey.shade300),
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(10),
-                        borderSide: const BorderSide(
-                          color: _primaryGreen,
-                          width: 1.5,
-                        ),
-                      ),
-                    ),
+          preferredSize: const Size.fromHeight(60),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            child: TextField(
+              controller: _searchController,
+              onChanged: (value) => setState(() => _searchQuery = value),
+              decoration: InputDecoration(
+                hintText: _searchHint,
+                hintStyle: TextStyle(color: Colors.grey.shade500, fontSize: 14),
+                filled: true,
+                fillColor: const Color(0xFFF3F6F5),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 10,
+                ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  borderSide: BorderSide(color: Colors.grey.shade300),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  borderSide: BorderSide(color: Colors.grey.shade300),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  borderSide: const BorderSide(
+                    color: _primaryGreen,
+                    width: 1.5,
                   ),
                 ),
               ),
+            ),
+          ),
+        ),
       ),
       body: _buildBody(safeIndex),
       bottomNavigationBar: NavigationBar(
@@ -454,10 +451,7 @@ class _DashboardPageState extends State<DashboardPage> {
           },
         );
       case 1:
-        return SupplierPage(
-          isAdmin: _isAdmin,
-          searchQuery: _searchQuery,
-        );
+        return SupplierPage(isAdmin: _isAdmin, searchQuery: _searchQuery);
       case 2:
         return TransaksiPage(searchQuery: _searchQuery);
       case 3:
