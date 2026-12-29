@@ -12,7 +12,6 @@ void main() async {
 
 class GudangPintarApp extends StatelessWidget {
   const GudangPintarApp({super.key});
-
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
